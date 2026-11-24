@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "title": "How a Neural Network Processes Information",
+  "width": 720,
+  "height": 1280,
+  "fps": 24,
+  "duration": 12,
+  "background": "#09111F",
+  "transition": {
+    "type": "fade_to_black",
+    "boundaries": [4, 8],
+    "duration": 0.5
+  },
+  "scenes": [
+    {
+      "id": "inputs",
+      "start": 0,
+      "end": 4,
+      "background": "#0B1830",
+      "elements": [
+        {"id": "title", "type": "text", "text": "HOW A NEURAL\nNETWORK LEARNS", "x": 62, "y": 132, "color": "#F4F7FF", "font_size": 58, "start": 0.2, "end": 3.8, "fade_in": 0.35, "fade_out": 0.35, "motion": {"to": [62, 112]}},
+        {"id": "input-label", "type": "text", "text": "INPUTS", "x": 72, "y": 487, "color": "#8CA9D7", "font_size": 30, "start": 0.5, "end": 3.8, "fade_in": 0.3, "fade_out": 0.3, "motion": null},
+        {"id": "input-a", "type": "shape", "shape": "circle", "x": 102, "y": 602, "size": 58, "color": "#63D7FF", "start": 0.55, "end": 3.8, "fade_in": 0.35, "fade_out": 0.3, "motion": null},
+        {"id": "input-b", "type": "shape", "shape": "circle", "x": 102, "y": 732, "size": 58, "color": "#63D7FF", "start": 0.7, "end": 3.8, "fade_in": 0.35, "fade_out": 0.3, "motion": null},
+        {"id": "input-c", "type": "shape", "shape": "circle", "x": 102, "y": 862, "size": 58, "color": "#63D7FF", "start": 0.85, "end": 3.8, "fade_in": 0.35, "fade_out": 0.3, "motion": null},
+        {"id": "input-caption", "type": "text", "text": "Examples, signals, or measurements", "x": 72, "y": 1010, "color": "#C8D4EB", "font_size": 29, "start": 1, "end": 3.8, "fade_in": 0.4, "fade_out": 0.3, "motion": null}
+      ]
+    },
+    {
+      "id": "hidden-layer",
+      "start": 4,
+      "end": 8,
+      "background": "#171735",
+      "elements": [
+        {"id": "hidden-title", "type": "text", "text": "SIGNALS MEET\nLEARNED WEIGHTS", "x": 62, "y": 128, "color": "#F4F7FF", "font_size": 54, "start": 4.2, "end": 7.8, "fade_in": 0.35, "fade_out": 0.35, "motion": null},
+        {"id": "input-label-2", "type": "text", "text": "INPUT", "x": 70, "y": 493, "color": "#9AB2D9", "font_size": 24, "start": 4.3, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "hidden-label", "type": "text", "text": "HIDDEN LAYER", "x": 260, "y": 493, "color": "#BBA7F5", "font_size": 24, "start": 4.3, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "output-label", "type": "text", "text": "OUTPUT", "x": 535, "y": 493, "color": "#8EE3B5", "font_size": 24, "start": 4.3, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "layer-arrow-1", "type": "text", "text": "→", "x": 191, "y": 672, "color": "#7694C1", "font_size": 48, "start": 4.4, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "layer-arrow-2", "type": "text", "text": "→", "x": 451, "y": 672, "color": "#7694C1", "font_size": 48, "start": 4.4, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "layer-arrow-top-1", "type": "text", "text": "→", "x": 191, "y": 558, "color": "#53698F", "font_size": 36, "start": 4.4, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "layer-arrow-top-2", "type": "text", "text": "→", "x": 451, "y": 558, "color": "#53698F", "font_size": 36, "start": 4.4, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "layer-arrow-bottom-1", "type": "text", "text": "→", "x": 191, "y": 786, "color": "#53698F", "font_size": 36, "start": 4.4, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "layer-arrow-bottom-2", "type": "text", "text": "→", "x": 451, "y": 786, "color": "#53698F", "font_size": 36, "start": 4.4, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "input-node-1", "type": "shape", "shape": "circle", "x": 92, "y": 600, "size": 48, "color": "#63D7FF", "start": 4.3, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "input-node-2", "type": "shape", "shape": "circle", "x": 92, "y": 715, "size": 48, "color": "#63D7FF", "start": 4.3, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "input-node-3", "type": "shape", "shape": "circle", "x": 92, "y": 830, "size": 48, "color": "#63D7FF", "start": 4.3, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "hidden-node-1", "type": "shape", "shape": "square", "x": 325, "y": 600, "size": 52, "color": "#C1A7FF", "start": 4.3, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "hidden-node-2", "type": "shape", "shape": "square", "x": 325, "y": 715, "size": 52, "color": "#C1A7FF", "start": 4.3, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "hidden-node-3", "type": "shape", "shape": "square", "x": 325, "y": 830, "size": 52, "color": "#C1A7FF", "start": 4.3, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "output-node", "type": "shape", "shape": "circle", "x": 560, "y": 715, "size": 64, "color": "#8EE3B5", "start": 4.3, "end": 7.75, "fade_in": 0.25, "fade_out": 0.25, "motion": null},
+        {"id": "pulse-a", "type": "shape", "shape": "circle", "x": 140, "y": 608, "size": 34, "color": "#FFE08A", "start": 4.55, "end": 7.45, "fade_in": 0.3, "fade_out": 0.3, "motion": {"to": [510, 624]}},
+        {"id": "pulse-b", "type": "shape", "shape": "circle", "x": 140, "y": 723, "size": 34, "color": "#FFE08A", "start": 4.65, "end": 7.35, "fade_in": 0.3, "fade_out": 0.3, "motion": {"to": [510, 746]}},
+        {"id": "pulse-c", "type": "shape", "shape": "circle", "x": 140, "y": 838, "size": 34, "color": "#FFE08A", "start": 4.75, "end": 7.25, "fade_in": 0.3, "fade_out": 0.3, "motion": {"to": [510, 868]}},
+        {"id": "weight-caption", "type": "text", "text": "Each connection changes a signal's influence.", "x": 62, "y": 1010, "color": "#D5D1F0", "font_size": 27, "start": 4.6, "end": 7.75, "fade_in": 0.35, "fade_out": 0.3, "motion": null}
+      ]
+    },
+    {
+      "id": "prediction",
+      "start": 8,
+      "end": 12,
+      "background": "#10251F",
+      "elements": [
+        {"id": "prediction-title", "type": "text", "text": "THEN IT MAKES\nA PREDICTION", "x": 62, "y": 138, "color": "#F4FFF8", "font_size": 56, "start": 8.2, "end": 11.8, "fade_in": 0.35, "fade_out": 0.35, "motion": {"to": [62, 118]}},
+        {"id": "prediction-start", "type": "shape", "shape": "square", "x": 130, "y": 620, "size": 68, "color": "#BBA7F5", "start": 8.45, "end": 11.5, "fade_in": 0.35, "fade_out": 0.35, "motion": null},
+        {"id": "prediction-arrow", "type": "text", "text": "→", "x": 280, "y": 618, "color": "#98C8AE", "font_size": 62, "start": 8.5, "end": 11.5, "fade_in": 0.35, "fade_out": 0.35, "motion": null},
+        {"id": "prediction-pulse", "type": "shape", "shape": "circle", "x": 220, "y": 631, "size": 42, "color": "#FFE08A", "start": 8.55, "end": 11.1, "fade_in": 0.25, "fade_out": 0.25, "motion": {"to": [450, 631]}},
+        {"id": "prediction-result", "type": "shape", "shape": "circle", "x": 505, "y": 606, "size": 94, "color": "#8EE3B5", "start": 8.5, "end": 11.6, "fade_in": 0.35, "fade_out": 0.35, "motion": {"to": [505, 578]}},
+        {"id": "conclusion", "type": "text", "text": "The result helps update the weights.", "x": 62, "y": 930, "color": "#D0E7D9", "font_size": 31, "start": 9.1, "end": 11.8, "fade_in": 0.45, "fade_out": 0.3, "motion": null},
+        {"id": "loop-caption", "type": "text", "text": "Inputs → layers → prediction", "x": 62, "y": 1030, "color": "#8EE3B5", "font_size": 27, "start": 9.5, "end": 11.8, "fade_in": 0.45, "fade_out": 0.3, "motion": null}
+      ]
+    }
+  ]
+}
