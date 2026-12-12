@@ -14,6 +14,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .audio import NarrationTrack, build_audio_filtergraph
 from .schema import SpecError, validate_spec
 
 
@@ -272,26 +273,45 @@ def ffmpeg_command(
     font_path: str | Path,
     output_path: str | Path,
     textfile_paths: list[str] | None = None,
+    narration_tracks: list[NarrationTrack] | None = None,
     ffmpeg: str = "ffmpeg",
 ) -> list[str]:
     spec = validate_spec(spec)
     graph = build_filtergraph(spec, font_path, textfile_paths)
+    audio_enabled = bool(narration_tracks)
+    if audio_enabled:
+        graph = graph + ";" + build_audio_filtergraph(spec, narration_tracks)
     source = (
         f"color=c={spec['background'].replace('#', '0x')}:"
         f"s={spec['width']}x{spec['height']}:r={spec['fps']}:d={_n(spec['duration'])}"
     )
-    return [
+    command = [
         str(ffmpeg), "-hide_banner", "-nostdin", "-y",
         "-filter_threads", "1", "-filter_complex_threads", "1",
         "-f", "lavfi", "-i", source,
+    ]
+    if audio_enabled:
+        for track in narration_tracks:
+            if track.path is not None:
+                command.extend(["-i", str(track.path)])
+    command.extend([
         "-filter_complex", graph,
-        "-map", "[vout]", "-an",
+        "-map", "[vout]",
+    ])
+    if audio_enabled:
+        command.extend(["-map", "[aout]"])
+    else:
+        command.append("-an")
+    command.extend([
         "-frames:v", str(frame_count(spec)),
         "-r", str(spec["fps"]),
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27",
         "-pix_fmt", "yuv420p", "-threads", "2", "-movflags", "+faststart",
-        str(output_path),
-    ]
+    ])
+    if audio_enabled:
+        command.extend(["-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2"])
+    command.append(str(output_path))
+    return command
 
 
 def _run_checked(
@@ -325,6 +345,7 @@ def render_video(
     font_path: str | Path,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     ffmpeg: str = "ffmpeg",
+    narration_tracks: list[NarrationTrack] | None = None,
 ) -> tuple[Path, float]:
     """Render to a unique temporary MP4, then publish within the run folder."""
     spec = validate_spec(spec)
@@ -345,7 +366,8 @@ def render_video(
             )
             command = ffmpeg_command(
                 spec, font_path=relative_font, textfile_paths=textfiles,
-                output_path=partial_path, ffmpeg=ffmpeg,
+                output_path=partial_path, narration_tracks=narration_tracks,
+                ffmpeg=ffmpeg,
             )
             _run_checked(
                 command, timeout=timeout, cwd=work_dir, label="render",
@@ -367,7 +389,7 @@ def probe_media(
     media_path = Path(media_path).resolve()
     command = [
         str(ffprobe), "-v", "error", "-show_entries",
-        "format=format_name,duration,size:stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate",
+        "format=format_name,duration,size:stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,duration,sample_rate,channels",
         "-of", "json", str(media_path),
     ]
     result = _run_checked(command, timeout=timeout, cwd=media_path.parent, label="probe")
@@ -388,8 +410,10 @@ def validate_media(media_path: str | Path, spec: dict, *, ffprobe: str = "ffprob
     audio_streams = [s for s in info.get("streams", []) if s.get("codec_type") == "audio"]
     if "mp4" not in format_info.get("format_name", ""):
         raise RenderError("output is not an MP4 container")
-    if len(video_streams) != 1 or audio_streams:
-        raise RenderError("expected exactly one video stream and no audio stream")
+    audio_expected = any("narration" in scene for scene in spec["scenes"])
+    if len(video_streams) != 1 or len(audio_streams) != int(audio_expected):
+        expected = "one video and one audio stream" if audio_expected else "one video stream and no audio stream"
+        raise RenderError(f"expected exactly {expected}")
     video = video_streams[0]
     checks = {
         "codec_name": "h264",
@@ -407,16 +431,35 @@ def validate_media(media_path: str | Path, spec: dict, *, ffprobe: str = "ffprob
         raise RenderError("FFprobe did not report a valid duration") from exc
     if abs(duration - spec["duration"]) > 0.1:
         raise RenderError(f"unexpected duration: {duration:.3f}s")
+    if audio_expected:
+        audio = audio_streams[0]
+        for field, expected in (("codec_name", "aac"), ("sample_rate", "48000"), ("channels", 2)):
+            if str(audio.get(field)) != str(expected):
+                raise RenderError(f"unexpected audio {field}: {audio.get(field)!r}; expected {expected!r}")
+        try:
+            audio_duration = float(audio["duration"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise RenderError("FFprobe did not report a valid audio duration") from exc
+        if abs(audio_duration - duration) > 0.1:
+            raise RenderError(
+                f"audio/video duration mismatch: {audio_duration:.3f}s vs {duration:.3f}s"
+            )
     return info
 
 
-def decode_video(media_path: str | Path, *, ffmpeg: str = "ffmpeg", timeout: float = 180) -> None:
+def decode_video(
+    media_path: str | Path, *, ffmpeg: str = "ffmpeg", timeout: float = 180,
+    include_audio: bool = False,
+) -> None:
     media_path = Path(media_path).resolve()
     command = [
         str(ffmpeg), "-hide_banner", "-nostdin", "-v", "error", "-xerror",
         "-threads", "1", "-filter_threads", "1",
-        "-i", str(media_path), "-map", "0:v:0", "-f", "null", "-",
+        "-i", str(media_path), "-map", "0:v:0",
     ]
+    if include_audio:
+        command.extend(["-map", "0:a:0"])
+    command.extend(["-f", "null", "-"])
     _run_checked(command, timeout=timeout, cwd=media_path.parent, label="decode")
 
 

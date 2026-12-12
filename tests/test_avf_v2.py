@@ -83,6 +83,7 @@ class SpecAndTimelineTests(unittest.TestCase):
         self.assertNotIn("system()", a)
 
     def test_filter_assets_use_controlled_relative_names_and_literal_utf8(self):
+        TEST_TEMP_ROOT.mkdir(parents=True, exist_ok=True)
         spec = copy.deepcopy(self.spec)
         target = spec["scenes"][0]["elements"][0]
         target["text"] = "apostrophe's: comma, percent % slash \\ ✓\nsecond line"
@@ -128,8 +129,10 @@ class SpecAndTimelineTests(unittest.TestCase):
             self.assertTrue(str(output).startswith(str(project_root)))
 
     def test_output_root_on_another_drive_is_rejected(self):
+        other_drive = next(f"{letter}:\\temp\\avf" for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ"
+                           if f"{letter}:".lower() != ROOT.drive.lower())
         with self.assertRaisesRegex(RenderError, "same drive"):
-            make_run_directory(r"C:\temp\avf", ROOT)
+            make_run_directory(other_drive, ROOT)
 
 
 class RenderSafetyTests(unittest.TestCase):

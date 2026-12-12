@@ -20,6 +20,7 @@ _TOP_KEYS = {
     "background", "transition", "scenes",
 }
 _SCENE_KEYS = {"id", "start", "end", "background", "elements"}
+_NARRATION_KEYS = {"path", "leading_pause", "trailing_pause"}
 _ELEMENT_COMMON = {
     "id", "type", "start", "end", "x", "y", "color", "fade_in",
     "fade_out", "motion",
@@ -113,7 +114,10 @@ def validate_spec(spec: Any) -> dict:
     scene_boundaries: list[float] = []
     for scene_index, scene_value in enumerate(scenes):
         where = f"scenes[{scene_index}]"
-        scene = _object(scene_value, where=where, allowed=_SCENE_KEYS, required=_SCENE_KEYS)
+        scene = _object(
+            scene_value, where=where, allowed=_SCENE_KEYS | {"narration"},
+            required=_SCENE_KEYS,
+        )
         scene_id = _identifier(scene["id"], where=f"{where}.id")
         if scene_id in seen_scene_ids:
             raise SpecError(f"duplicate scene id: {scene_id}")
@@ -127,6 +131,26 @@ def validate_spec(spec: Any) -> dict:
         if end - start <= transition_duration:
             raise SpecError(f"{where} is too short for the configured transition")
         _color(scene["background"], where=f"{where}.background")
+        if "narration" in scene:
+            narration = _object(
+                scene["narration"], where=f"{where}.narration",
+                allowed=_NARRATION_KEYS, required={"path"},
+            )
+            path = narration["path"]
+            if (not isinstance(path, str) or not path or "\\" in path or ":" in path
+                    or path.startswith("/") or not re.fullmatch(r"[A-Za-z0-9_./-]+", path)
+                    or ".." in Path(path).parts or Path(path).is_absolute()):
+                raise SpecError(f"{where}.narration.path must be a safe project-relative WAV path")
+            if Path(path).suffix.lower() != ".wav":
+                raise SpecError(f"{where}.narration.path must reference a WAV file")
+            narration["leading_pause"] = _number(
+                narration.get("leading_pause", 0),
+                where=f"{where}.narration.leading_pause", minimum=0, maximum=3,
+            )
+            narration["trailing_pause"] = _number(
+                narration.get("trailing_pause", 0),
+                where=f"{where}.narration.trailing_pause", minimum=0, maximum=3,
+            )
         elements = scene["elements"]
         if not isinstance(elements, list) or not 1 <= len(elements) <= 48:
             raise SpecError(f"{where}.elements must contain between 1 and 48 entries")
