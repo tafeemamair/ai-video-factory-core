@@ -14,13 +14,14 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .audio import NarrationTrack, build_audio_filtergraph
+from .audio import (NarrationTrack, build_audio_filtergraph, measure_audio_filtergraph,
+                    verify_encoded_loudness)
 from .schema import SpecError, validate_spec
 
 
 MIN_AVAILABLE_RAM_GIB = 1.5
 DEFAULT_TIMEOUT_SECONDS = 300
-_SHAPE_GLYPHS = {"circle": "●", "square": "■"}
+_SHAPE_GLYPHS = {"circle": "●", "square": "■", "rule": ""}
 
 
 def _filter_asset_path(path: str | Path) -> str:
@@ -112,11 +113,17 @@ def _alpha_expression(start: float, end: float, fade_in: float, fade_out: float)
     return expression
 
 
-def _position_expression(start_position: float, target: float | None, start: float, end: float) -> str:
+def _position_expression(
+    start_position: float, target: float | None, start: float, end: float,
+    easing: str = "linear",
+) -> str:
     if target is None:
         return _n(start_position)
     delta = float(target) - float(start_position)
-    return f"({_n(start_position)}+({_n(delta)})*(t-{_n(start)})/{_n(end - start)})"
+    progress = f"(t-{_n(start)})/{_n(end - start)}"
+    if easing == "smoothstep":
+        progress = f"({progress})*({progress})*(3-2*({progress}))"
+    return f"({_n(start_position)}+({_n(delta)})*{progress})"
 
 
 def prepare_filter_assets(
@@ -147,10 +154,13 @@ def prepare_filter_assets(
 
 
 def build_filter_parts(
-    spec: dict, font_path: str | Path, textfile_paths: list[list[str]] | None = None
+    spec: dict, font_path: str | Path, textfile_paths: list[list[str]] | None = None,
+    *, visual_style: str = "classic",
 ) -> tuple[list[list[str]], list[str]]:
     """Return complete per-scene filter fragments plus transition fragments."""
     spec = validate_spec(spec)
+    if visual_style not in {"classic", "studio"}:
+        raise ValueError("visual_style must be 'classic' or 'studio'")
     font = _filter_asset_path(font_path)
     if textfile_paths is None:
         textfile_paths = []
@@ -162,23 +172,43 @@ def build_filter_parts(
         raise RenderError("one text file is required for every scene element")
     scenes: list[list[str]] = []
     element_index = 0
+    scene_count = len(spec["scenes"])
+    margin = round(spec["width"] * 0.075)
+    rail_width = spec["width"] - margin * 2
+    panel_y = round(spec["height"] * 0.36)
+    panel_height = round(spec["height"] * 0.39)
 
-    for scene in spec["scenes"]:
+    for scene_index, scene in enumerate(spec["scenes"]):
         filters = [
             "drawbox=x=0:y=0:w={w}:h={h}:c={color}:t=fill:enable='between(t\\,{start}\\,{end})'".format(
                 w=spec["width"], h=spec["height"],
-                color=scene["background"].replace("#", "0x"),
+                color=("0x0A1422" if visual_style == "studio"
+                       else scene["background"].replace("#", "0x")),
                 start=_n(scene["start"]), end=_n(scene["end"]),
             )
         ]
+        if visual_style == "studio":
+            enable = f"between(t\\,{_n(scene['start'])}\\,{_n(scene['end'])})"
+            segment_width = rail_width / scene_count
+            active_x = margin + round(scene_index * segment_width)
+            active_end = margin + round((scene_index + 1) * segment_width)
+            filters.extend([
+                f"drawbox=x={margin - 4}:y={panel_y - 18}:w={rail_width + 8}:h={panel_height + 36}:c=0x102033:t=fill:enable='{enable}'",
+                f"drawbox=x={margin}:y=46:w={rail_width}:h=4:c=0x29394D:t=fill:enable='{enable}'",
+                f"drawbox=x={active_x}:y=46:w={active_end - active_x}:h=4:c=0x55D6C2:t=fill:enable='{enable}'",
+                f"drawtext=fontfile={font}:text='{scene_index + 1:02d} / {scene_count:02d}':fontcolor=0x9FB1C7:fontsize=18:x={margin}:y=72:enable='{enable}'",
+                f"drawbox=x={margin}:y={spec['height'] - 92}:w={rail_width}:h=2:c=0x29394D:t=fill:enable='{enable}'",
+                f"drawtext=fontfile={font}:text='VISUAL EXPLAINER':fontcolor=0x8194AA:fontsize=16:x={margin}:y={spec['height'] - 70}:enable='{enable}'",
+            ])
         for element in scene["elements"]:
             start = float(element["start"])
             end = float(element["end"])
             motion = element["motion"]
             target_x = motion["to"][0] if motion else None
             target_y = motion["to"][1] if motion else None
-            x_expr = _position_expression(element["x"], target_x, start, end)
-            y_expr = _position_expression(element["y"], target_y, start, end)
+            easing = motion.get("easing", "linear") if motion else "linear"
+            x_expr = _position_expression(element["x"], target_x, start, end, easing)
+            y_expr = _position_expression(element["y"], target_y, start, end, easing)
             alpha = _alpha_expression(start, end, element["fade_in"], element["fade_out"])
             if element["type"] == "text":
                 fontsize = element["font_size"]
@@ -188,6 +218,16 @@ def build_filter_parts(
             element_index += 1
             if not line_paths:
                 raise RenderError("each scene element requires at least one UTF-8 text file")
+            if element["type"] == "shape" and element["shape"] == "rule":
+                filters.append(
+                    "drawbox=x='{x}':y='{y}':w={width}:h=3:c={color}:t=fill:"
+                    "enable='between(t\\,{start}\\,{end})'".format(
+                        x=x_expr, y=y_expr, width=element["size"],
+                        color=element["color"].replace("#", "0x"),
+                        start=_n(start), end=_n(end),
+                    )
+                )
+                continue
             for line_index, raw_textfile in enumerate(line_paths):
                 textfile = _filter_asset_path(raw_textfile)
                 line_y = y_expr if line_index == 0 else f"({y_expr})+{line_index}*line_h*1.35"
@@ -204,7 +244,7 @@ def build_filter_parts(
 
     half = float(spec["transition"]["duration"]) / 2
     transitions: list[str] = []
-    for boundary in spec["transition"]["boundaries"]:
+    for boundary in (spec["transition"]["boundaries"] if spec["transition"]["type"] == "fade_to_black" else []):
         out_start, in_start, in_end = boundary - half, boundary, boundary + half
         transitions.append(
             f"fade=t=out:st={_n(out_start)}:d={_n(half)}:color=black:"
@@ -218,10 +258,13 @@ def build_filter_parts(
 
 
 def build_filtergraph(
-    spec: dict, font_path: str | Path, textfile_paths: list[str] | None = None
+    spec: dict, font_path: str | Path, textfile_paths: list[str] | None = None,
+    *, visual_style: str = "classic",
 ) -> str:
     """Build a deterministic production filtergraph using relative textfile assets."""
-    scenes, transitions = build_filter_parts(spec, font_path, textfile_paths)
+    scenes, transitions = build_filter_parts(
+        spec, font_path, textfile_paths, visual_style=visual_style
+    )
     filters = [fragment for scene in scenes for fragment in scene]
     filters.extend(transitions)
     filters.append("format=yuv420p")
@@ -275,12 +318,32 @@ def ffmpeg_command(
     textfile_paths: list[str] | None = None,
     narration_tracks: list[NarrationTrack] | None = None,
     ffmpeg: str = "ffmpeg",
+    normalize_narration: bool = False,
+    loudness_measurements: dict | None = None,
+    visual_style: str = "classic",
+    artwork_frames: Path | None = None,
 ) -> list[str]:
     spec = validate_spec(spec)
-    graph = build_filtergraph(spec, font_path, textfile_paths)
+    graph = build_filtergraph(spec, font_path, textfile_paths, visual_style=visual_style)
     audio_enabled = bool(narration_tracks)
     if audio_enabled:
         graph = graph + ";" + build_audio_filtergraph(spec, narration_tracks)
+        if normalize_narration:
+            if loudness_measurements is None:
+                graph += ";[aout]loudnorm=I=-16:TP=-1.5:LRA=7:print_format=json[norm]"
+            else:
+                m = loudness_measurements
+                graph += (
+                    ";[aout]loudnorm=I=-16:TP=-1.5:LRA=7:linear=true:print_format=summary"
+                    f":measured_I={m['input_i']:.6f}:measured_TP={m['input_tp']:.6f}"
+                    f":measured_LRA={m['input_lra']:.6f}:measured_thresh={m['input_thresh']:.6f}"
+                    f":offset={m['target_offset']:.6f}[norm]"
+                )
+    video_label = "[vout]"
+    if artwork_frames is not None:
+        artwork_input = 1 + sum(track.path is not None for track in (narration_tracks or []))
+        graph += f";[vout][{artwork_input}:v:0]overlay=x=0:y=0:format=auto:shortest=1[vcomposed]"
+        video_label = "[vcomposed]"
     source = (
         f"color=c={spec['background'].replace('#', '0x')}:"
         f"s={spec['width']}x{spec['height']}:r={spec['fps']}:d={_n(spec['duration'])}"
@@ -294,12 +357,17 @@ def ffmpeg_command(
         for track in narration_tracks:
             if track.path is not None:
                 command.extend(["-i", str(track.path)])
+    if artwork_frames is not None:
+        command.extend([
+            "-framerate", str(spec["fps"]), "-start_number", "0",
+            "-i", str(artwork_frames / "frame_%03d.png"),
+        ])
     command.extend([
         "-filter_complex", graph,
-        "-map", "[vout]",
+        "-map", video_label,
     ])
     if audio_enabled:
-        command.extend(["-map", "[aout]"])
+        command.extend(["-map", "[norm]" if normalize_narration else "[aout]"])
     else:
         command.append("-an")
     command.extend([
@@ -346,6 +414,9 @@ def render_video(
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     ffmpeg: str = "ffmpeg",
     narration_tracks: list[NarrationTrack] | None = None,
+    normalize_narration: bool = False,
+    visual_style: str = "classic",
+    artwork_frames: str | Path | None = None,
 ) -> tuple[Path, float]:
     """Render to a unique temporary MP4, then publish within the run folder."""
     spec = validate_spec(spec)
@@ -357,8 +428,19 @@ def render_video(
     partial_path = run_dir / "neural_network.partial.mp4"
     if output_path.exists():
         raise RenderError("refusing to replace an existing output file")
+    artwork_dir = Path(artwork_frames).resolve() if artwork_frames is not None else None
+    if artwork_dir is not None:
+        if not artwork_dir.is_dir() or any(
+            not (artwork_dir / f"frame_{index:03d}.png").is_file()
+            for index in range(frame_count(spec))
+        ):
+            raise RenderError("artwork sequence must contain one numbered PNG per video frame")
     started = time.perf_counter()
     try:
+        loudness_measurements = (
+            measure_audio_filtergraph(spec, narration_tracks, ffmpeg=ffmpeg, timeout=timeout)
+            if normalize_narration and narration_tracks else None
+        )
         with tempfile.TemporaryDirectory(prefix="ffmpeg-work-", dir=run_dir) as raw_work_dir:
             work_dir = Path(raw_work_dir)
             relative_font, textfiles = prepare_filter_assets(
@@ -367,7 +449,9 @@ def render_video(
             command = ffmpeg_command(
                 spec, font_path=relative_font, textfile_paths=textfiles,
                 output_path=partial_path, narration_tracks=narration_tracks,
-                ffmpeg=ffmpeg,
+                ffmpeg=ffmpeg, normalize_narration=normalize_narration,
+                loudness_measurements=loudness_measurements, visual_style=visual_style,
+                artwork_frames=artwork_dir,
             )
             _run_checked(
                 command, timeout=timeout, cwd=work_dir, label="render",
@@ -377,6 +461,12 @@ def render_video(
         if not partial_path.is_file() or partial_path.stat().st_size == 0:
             raise RenderError("FFmpeg returned success without a nonempty MP4")
         os.replace(partial_path, output_path)
+        if normalize_narration and narration_tracks:
+            try:
+                verify_encoded_loudness(output_path, ffmpeg=ffmpeg, timeout=timeout)
+            except Exception:
+                output_path.unlink(missing_ok=True)
+                raise
         return output_path, elapsed
     except Exception:
         partial_path.unlink(missing_ok=True)

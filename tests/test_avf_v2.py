@@ -82,6 +82,44 @@ class SpecAndTimelineTests(unittest.TestCase):
         self.assertNotIn("fontfile='C:", a)
         self.assertNotIn("system()", a)
 
+    def test_studio_visual_style_is_opt_in_and_topic_neutral(self):
+        classic = build_filtergraph(self.spec, "avf_font.ttf")
+        studio = build_filtergraph(self.spec, "avf_font.ttf", visual_style="studio")
+        self.assertNotIn("VISUAL EXPLAINER", classic)
+        self.assertIn("VISUAL EXPLAINER", studio)
+        self.assertIn("c=0x0A1422", studio)
+        self.assertIn("text='01 / 03'", studio)
+        self.assertIn("text='03 / 03'", studio)
+        with self.assertRaisesRegex(ValueError, "visual_style"):
+            build_filtergraph(self.spec, "avf_font.ttf", visual_style="unknown")
+
+    def test_horizontal_rules_and_smoothstep_motion_are_validated_and_rendered(self):
+        spec = copy.deepcopy(self.spec)
+        moving = next(element for element in spec["scenes"][0]["elements"]
+                      if element["motion"] is not None)
+        moving["motion"]["easing"] = "smoothstep"
+        spec["scenes"][0]["elements"].append({
+            "id": "diagram-rule", "type": "shape", "shape": "rule", "size": 180,
+            "x": 140, "y": 630, "color": "#35536A", "start": 0.5, "end": 3.8,
+            "fade_in": 0, "fade_out": 0, "motion": None,
+        })
+        validate_spec(spec)
+        graph = build_filtergraph(spec, "avf_font.ttf", visual_style="studio")
+        self.assertIn("(t-0.2)/3.6", graph)
+        self.assertIn("(3-2*((t-0.2)/3.6))", graph)
+        self.assertIn("w=180:h=3:c=0x35536A", graph)
+
+        invalid = copy.deepcopy(spec)
+        invalid["scenes"][0]["elements"][-1]["x"] = 600
+        with self.assertRaisesRegex(SpecError, "rule exceeds the canvas width"):
+            validate_spec(invalid)
+        invalid_motion = copy.deepcopy(spec)
+        invalid_motion["scenes"][0]["elements"][0]["motion"] = {
+            "to": [60, 100], "easing": "bounce"
+        }
+        with self.assertRaisesRegex(SpecError, "motion.easing"):
+            validate_spec(invalid_motion)
+
     def test_filter_assets_use_controlled_relative_names_and_literal_utf8(self):
         TEST_TEMP_ROOT.mkdir(parents=True, exist_ok=True)
         spec = copy.deepcopy(self.spec)

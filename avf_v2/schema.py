@@ -90,8 +90,8 @@ def validate_spec(spec: Any) -> dict:
         allowed={"type", "boundaries", "duration"},
         required={"type", "boundaries", "duration"},
     )
-    if transition["type"] != "fade_to_black":
-        raise SpecError("transition.type must be 'fade_to_black'")
+    if transition["type"] not in {"fade_to_black", "none"}:
+        raise SpecError("transition.type must be 'fade_to_black' or 'none'")
     transition_duration = _number(
         transition["duration"], where="transition.duration", minimum=0.1, maximum=1.0
     )
@@ -185,12 +185,19 @@ def validate_spec(spec: Any) -> dict:
                 raise SpecError(f"{ewhere} fade durations exceed its visible duration")
             motion = element["motion"]
             if motion is not None:
-                motion = _object(motion, where=f"{ewhere}.motion", allowed={"to"}, required={"to"})
+                motion = _object(
+                    motion, where=f"{ewhere}.motion", allowed={"to", "easing"}, required={"to"}
+                )
                 target = motion["to"]
                 if not isinstance(target, list) or len(target) != 2:
                     raise SpecError(f"{ewhere}.motion.to must be [x, y]")
                 _number(target[0], where=f"{ewhere}.motion.to[0]", minimum=0, maximum=width)
                 _number(target[1], where=f"{ewhere}.motion.to[1]", minimum=0, maximum=height)
+                if motion.get("easing", "linear") not in {"linear", "smoothstep"}:
+                    raise SpecError(f"{ewhere}.motion.easing must be 'linear' or 'smoothstep'")
+                if (element_type == "shape" and element["shape"] == "rule"
+                        and target[0] + element["size"] > width):
+                    raise SpecError(f"{ewhere} horizontal rule motion exceeds the canvas width")
             if element_type == "text":
                 text_value = element["text"]
                 if (not isinstance(text_value, str) or not text_value.strip() or len(text_value) > 140
@@ -200,11 +207,14 @@ def validate_spec(spec: Any) -> dict:
                 if isinstance(font_size, bool) or not isinstance(font_size, int) or not 12 <= font_size <= 120:
                     raise SpecError(f"{ewhere}.font_size must be an integer from 12 to 120")
             else:
-                if element["shape"] not in {"circle", "square"}:
-                    raise SpecError(f"{ewhere}.shape must be 'circle' or 'square'")
+                if element["shape"] not in {"circle", "square", "rule"}:
+                    raise SpecError(f"{ewhere}.shape must be 'circle', 'square', or 'rule'")
                 size = element["size"]
-                if isinstance(size, bool) or not isinstance(size, int) or not 16 <= size <= 100:
-                    raise SpecError(f"{ewhere}.size must be an integer from 16 to 100")
+                maximum_size = width if element["shape"] == "rule" else 100
+                if isinstance(size, bool) or not isinstance(size, int) or not 16 <= size <= maximum_size:
+                    raise SpecError(f"{ewhere}.size must be an integer from 16 to {maximum_size}")
+                if element["shape"] == "rule" and element["x"] + size > width:
+                    raise SpecError(f"{ewhere} horizontal rule exceeds the canvas width")
         expected_start = end
     if abs(expected_start - duration) > 1e-7:
         raise SpecError("the final scene must end at duration")

@@ -5,11 +5,52 @@ from __future__ import annotations
 import copy
 import json
 import math
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 from .schema import validate_spec
+
+
+def loudness_measurement(stderr: str) -> dict | None:
+    """Parse finite EBU R128 measurements emitted by FFmpeg loudnorm."""
+    matches = re.findall(r"\{\s*\"input_i\"\s*:.*?\}", stderr, re.DOTALL)
+    for raw in reversed(matches):
+        try:
+            data = json.loads(raw)
+            values = {key: float(data[key]) for key in (
+                "input_i", "input_tp", "input_lra", "input_thresh", "target_offset"
+            )}
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+            continue
+        if all(math.isfinite(value) for value in values.values()) and values["input_i"] > -70:
+            return values
+    return None
+
+
+def verify_encoded_loudness(
+    media_path: str | Path, *, ffmpeg: str = "ffmpeg", timeout: float = 60,
+    target_lufs: float = -16, true_peak_dbtp: float = -1, tolerance_lu: float = 1,
+) -> dict:
+    """Measure encoded output audio and enforce the requested integrated target."""
+    path = Path(media_path).resolve()
+    command = [str(ffmpeg), "-hide_banner", "-nostdin", "-i", str(path), "-vn",
+               "-af", f"loudnorm=I={target_lufs}:TP={true_peak_dbtp}:LRA=7:print_format=json",
+               "-f", "null", "-"]
+    result = subprocess.run(command, shell=False, cwd=str(path.parent), capture_output=True,
+                            text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                            check=False)
+    if result.returncode:
+        raise NarrationError(f"encoded loudness verification failed: {(result.stderr or '')[-1000:]}")
+    measured = loudness_measurement(result.stderr or "")
+    if measured is None:
+        raise NarrationError("encoded narration loudness measurement is silent or invalid")
+    if not target_lufs - tolerance_lu <= measured["input_i"] <= target_lufs + tolerance_lu:
+        raise NarrationError(f"encoded narration is outside target LUFS ±{tolerance_lu:g} LU ({measured['input_i']:.2f} LUFS)")
+    if measured["input_tp"] > true_peak_dbtp:
+        raise NarrationError(f"encoded narration true peak exceeds {true_peak_dbtp:g} dBTP ({measured['input_tp']:.2f} dBTP)")
+    return measured
 
 
 class NarrationError(RuntimeError):
@@ -118,8 +159,8 @@ def prepare_narration(
         new_end = new_end_frame / fps
         scale = new_frames / old_frames
         for element in scene["elements"]:
-            element["start"] = new_start + round((float(element["start"]) - old_start) * fps * scale) / fps
-            element["end"] = new_start + round((float(element["end"]) - old_start) * fps * scale) / fps
+            element["start"] = max(new_start, new_start + round((float(element["start"]) - old_start) * fps * scale) / fps)
+            element["end"] = min(new_end, new_start + round((float(element["end"]) - old_start) * fps * scale) / fps)
         scene["start"], scene["end"] = new_start, new_end
         trailing = max(0.0, new_frames / fps - delay - audio_duration) if path else new_frames / fps
         tracks.append(NarrationTrack(scene["id"], path, audio_duration, delay, trailing))
@@ -162,3 +203,27 @@ def build_audio_filtergraph(spec: dict, tracks: list[NarrationTrack]) -> str:
         labels.append(f"[{label}]")
     pieces.append(f"{''.join(labels)}concat=n={len(labels)}:v=0:a=1[aout]")
     return ";".join(pieces)
+
+
+def measure_audio_filtergraph(
+    spec: dict, tracks: list[NarrationTrack], *, ffmpeg: str = "ffmpeg", timeout: float = 60,
+) -> dict:
+    """Measure the canonical scene-concatenated PCM before AAC encoding."""
+    spec = validate_spec(spec)
+    # Leave AAC encoder headroom; encoded verification still enforces -1 dBTP.
+    graph = build_audio_filtergraph(spec, tracks) + ";[aout]loudnorm=I=-16:TP=-1.5:LRA=7:print_format=json[measured]"
+    command = [str(ffmpeg), "-hide_banner", "-nostdin", "-v", "info",
+               "-filter_complex_threads", "1", "-f", "lavfi", "-i",
+               f"anullsrc=r=48000:cl=stereo:d={spec['duration']:.9f}"]
+    for track in tracks:
+        if track.path is not None:
+            command.extend(["-i", str(track.path)])
+    command.extend(["-filter_complex", graph, "-map", "[measured]", "-f", "null", "-"])
+    result = subprocess.run(command, shell=False, capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", timeout=timeout, check=False)
+    if result.returncode:
+        raise NarrationError(f"narration loudness analysis failed: {(result.stderr or '')[-1000:]}")
+    values = loudness_measurement(result.stderr or "")
+    if values is None:
+        raise NarrationError("silent or invalid narration cannot meet the requested loudness target")
+    return values

@@ -12,12 +12,15 @@ from avf_v2.audio import (
     NarrationError,
     NarrationTrack,
     build_audio_filtergraph,
+    loudness_measurement,
     measure_wav_duration,
     prepare_narration,
+    verify_encoded_loudness,
 )
 from avf_v2.renderer import (
     RenderError,
     decode_video,
+    frame_count,
     ffmpeg_command,
     validate_media,
 )
@@ -41,6 +44,21 @@ def probe_result(duration=1.25, *, format_name="wav", codec="pcm_s16le", code=0,
 
 
 class NarrationPlanningTests(unittest.TestCase):
+    def test_loudness_measurement_rejects_silence_and_non_finite_values(self):
+        payload = '{"input_i":"-20","input_tp":"-2","input_lra":"1","input_thresh":"-30","target_offset":"0"}'
+        self.assertEqual(loudness_measurement(payload)["input_i"], -20)
+        self.assertIsNone(loudness_measurement(payload.replace("-20", "-inf")))
+
+    def test_encoded_loudness_verification_enforces_integrated_and_peak_limits(self):
+        payload = '{"input_i":"-16.5","input_tp":"-1.2","input_lra":"2","input_thresh":"-26","target_offset":"0"}'
+        good = subprocess.CompletedProcess(["ffmpeg"], 0, "", payload)
+        with patch("avf_v2.audio.subprocess.run", return_value=good):
+            self.assertEqual(verify_encoded_loudness("sample.mp4")["input_i"], -16.5)
+        bad = subprocess.CompletedProcess(["ffmpeg"], 0, "", payload.replace("-1.2", "-0.8"))
+        with patch("avf_v2.audio.subprocess.run", return_value=bad):
+            with self.assertRaisesRegex(NarrationError, "true peak exceeds"):
+                verify_encoded_loudness("sample.mp4")
+
     def setUp(self):
         self.spec = load_spec(SPEC_PATH)
 
@@ -152,6 +170,20 @@ class NarratedMediaTests(unittest.TestCase):
         self.assertEqual(command[command.index("-c:a") + 1], "aac")
         self.assertNotIn("-an", command)
         self.assertIn("-threads", command)
+
+    def test_integrated_audio_command_supports_second_pass_without_changing_timing(self):
+        tracks = [NarrationTrack(scene["id"], Path(f"E:/assets/{i}.wav"), 1.0, 0.1, 2.9)
+                  for i, scene in enumerate(self.spec["scenes"])]
+        measurements = {"input_i": -20, "input_tp": -3, "input_lra": 2,
+                        "input_thresh": -30, "target_offset": 0}
+        command = ffmpeg_command(self.spec, font_path=FONT, output_path="out.mp4",
+                                 narration_tracks=tracks, normalize_narration=True,
+                                 loudness_measurements=measurements)
+        graph = command[command.index("-filter_complex") + 1]
+        self.assertIn("concat=n=3:v=0:a=1[aout]", graph)
+        self.assertIn("measured_I=-20.000000", graph)
+        self.assertIn("[aout]loudnorm=I=-16:TP=-1.5:LRA=7:linear=true", graph)
+        self.assertEqual(command[command.index("-frames:v") + 1], str(frame_count(self.spec)))
 
     def test_video_validation_requires_aac_and_duration_agreement(self):
         video = {
