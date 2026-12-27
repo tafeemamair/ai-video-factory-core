@@ -424,8 +424,8 @@ def render_video(
     run_dir.mkdir(parents=True, exist_ok=True)
     font_path = Path(font_path).resolve()
     check_render_memory()
-    output_path = run_dir / "neural_network.mp4"
-    partial_path = run_dir / "neural_network.partial.mp4"
+    output_path = run_dir / "video.mp4"
+    partial_path = run_dir / "video.partial.mp4"
     if output_path.exists():
         raise RenderError("refusing to replace an existing output file")
     artwork_dir = Path(artwork_frames).resolve() if artwork_frames is not None else None
@@ -577,3 +577,4 @@ def validate_pipeline(
     info = validate_media(output, spec, ffprobe=ffprobe)
     decode_video(output, ffmpeg=ffmpeg)
     return output, elapsed, info
+

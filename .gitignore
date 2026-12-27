@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+Exports/
+build/
+dist/
+*.egg-info/
+.env
+.env.*
+*.log
+*.mp4
+*.wav
+*.mp3
+*.aac
+.DS_Store

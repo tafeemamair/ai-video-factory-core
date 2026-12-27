@@ -1,0 +1,26 @@
+name: Core verification
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install external tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Regression suite
+        run: python -B -m unittest discover -s tests -v
+      - name: Render and validate example
+        run: |
+          python -B -m avf_v2 validate examples/neural_network.json
+          python -B -m avf_v2 render examples/neural_network.json

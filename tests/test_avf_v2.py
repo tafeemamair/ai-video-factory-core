@@ -199,7 +199,7 @@ class RenderSafetyTests(unittest.TestCase):
                 self.spec, run_dir=self.run_dir, font_path=self.font,
                 timeout=3, ffmpeg="ffmpeg",
             )
-        self.assertFalse((self.run_dir / "neural_network.partial.mp4").exists())
+        self.assertFalse((self.run_dir / "video.partial.mp4").exists())
         self.assertTrue((self.run_dir / "render.log").exists())
         self.assertFalse(run_mock.call_args.kwargs["shell"])
 
@@ -211,7 +211,7 @@ class RenderSafetyTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(RenderError, "exit code 1"):
             render_video(self.spec, run_dir=self.run_dir, font_path=self.font)
-        self.assertFalse((self.run_dir / "neural_network.partial.mp4").exists())
+        self.assertFalse((self.run_dir / "video.partial.mp4").exists())
         self.assertIn("synthetic failure", (self.run_dir / "render.log").read_text())
 
     def test_output_validation_rejects_audio_and_checks_video_metadata(self):
@@ -260,3 +260,4 @@ class BackendOrchestrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
