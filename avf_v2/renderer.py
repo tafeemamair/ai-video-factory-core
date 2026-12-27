@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -54,13 +55,18 @@ class MEMORYSTATUSEX(ctypes.Structure):
 
 def available_ram_gib() -> float:
     """Return current available physical RAM without third-party packages."""
-    if os.name != "nt":
-        raise RuntimeError("Phase 1 RAM preflight currently requires Windows")
-    status = MEMORYSTATUSEX()
-    status.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-        raise OSError("GlobalMemoryStatusEx could not read available RAM")
-    return status.ullAvailPhys / (1024 ** 3)
+    if os.name == "nt":
+        status = MEMORYSTATUSEX()
+        status.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            raise OSError("GlobalMemoryStatusEx could not read available RAM")
+        return status.ullAvailPhys / (1024 ** 3)
+    if sys.platform == "linux":
+        for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024 / (1024 ** 3)
+        raise OSError("/proc/meminfo did not report available RAM")
+    raise RuntimeError("RAM preflight currently supports Windows and Linux")
 
 
 def check_render_memory(minimum_gib: float = MIN_AVAILABLE_RAM_GIB) -> float:
