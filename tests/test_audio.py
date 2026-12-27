@@ -30,6 +30,7 @@ from avf_v2.schema import SpecError, load_spec, validate_spec
 ROOT = Path(__file__).resolve().parents[1]
 SPEC_PATH = ROOT / "examples" / "neural_network.json"
 FONT = Path("avf_font.ttf")
+AUDIO_ASSET_ROOT = Path(tempfile.gettempdir()) / "avf-core-audio-fixtures"
 
 
 def probe_result(duration=1.25, *, format_name="wav", codec="pcm_s16le", code=0, stderr=""):
@@ -140,7 +141,7 @@ class NarrationPlanningTests(unittest.TestCase):
             if i == 1:
                 tracks.append(NarrationTrack(scene["id"], None, 0, 0, scene["end"] - scene["start"]))
             else:
-                tracks.append(NarrationTrack(scene["id"], Path(f"E:/approved/scene_{i}.wav"), 2.0, 0.25, 1.75))
+                tracks.append(NarrationTrack(scene["id"], AUDIO_ASSET_ROOT / f"scene_{i}.wav", 2.0, 0.25, 1.75))
         graph = build_audio_filtergraph(spec, tracks)
         self.assertIn("[1:a:0]", graph)
         self.assertIn("adelay=250:all=1", graph)
@@ -156,7 +157,7 @@ class NarratedMediaTests(unittest.TestCase):
 
     def test_ffmpeg_command_maps_both_streams_and_uses_aac(self):
         tracks = [
-            NarrationTrack(scene["id"], Path(f"E:/assets/{i}.wav"), 1.0, 0.1, 2.9)
+            NarrationTrack(scene["id"], AUDIO_ASSET_ROOT / f"{i}.wav", 1.0, 0.1, 2.9)
             for i, scene in enumerate(self.spec["scenes"])
         ]
         command = ffmpeg_command(
@@ -172,7 +173,7 @@ class NarratedMediaTests(unittest.TestCase):
         self.assertIn("-threads", command)
 
     def test_integrated_audio_command_supports_second_pass_without_changing_timing(self):
-        tracks = [NarrationTrack(scene["id"], Path(f"E:/assets/{i}.wav"), 1.0, 0.1, 2.9)
+        tracks = [NarrationTrack(scene["id"], AUDIO_ASSET_ROOT / f"{i}.wav", 1.0, 0.1, 2.9)
                   for i, scene in enumerate(self.spec["scenes"])]
         measurements = {"input_i": -20, "input_tp": -3, "input_lra": 2,
                         "input_thresh": -30, "target_offset": 0}

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -166,6 +167,7 @@ class SpecAndTimelineTests(unittest.TestCase):
             self.assertEqual(output.drive.lower(), project_root.drive.lower())
             self.assertTrue(str(output).startswith(str(project_root)))
 
+    @unittest.skipUnless(os.name == "nt", "Windows drive boundary")
     def test_output_root_on_another_drive_is_rejected(self):
         other_drive = next(f"{letter}:\\temp\\avf" for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ"
                            if f"{letter}:".lower() != ROOT.drive.lower())

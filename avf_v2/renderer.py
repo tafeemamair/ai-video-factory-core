@@ -555,11 +555,19 @@ def decode_video(
 
 def find_local_font() -> Path:
     windows = Path(os.environ.get("WINDIR", r"C:\Windows"))
-    candidates = [windows / "Fonts" / "segoeui.ttf", windows / "Fonts" / "arial.ttf"]
+    candidates = [
+        windows / "Fonts" / "segoeui.ttf",
+        windows / "Fonts" / "arial.ttf",
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+        Path("/Library/Fonts/Arial.ttf"),
+    ]
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve()
-    raise RenderError("no supported local font found (Segoe UI or Arial)")
+    raise RenderError("no supported local font found (DejaVu Sans, Liberation Sans, Segoe UI, or Arial)")
 
 
 def validate_pipeline(
